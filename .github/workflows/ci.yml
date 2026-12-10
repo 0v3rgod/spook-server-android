@@ -1,0 +1,35 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  core:
+    name: Protocolo + REST + dialeto
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      # O :core e JVM puro, mas o Gradle configura o :app (Android) junto.
+      # O runner do GitHub ja traz o SDK; a action garante cmdline-tools e
+      # licencas para o AGP baixar a plataforma que faltar.
+      - uses: android-actions/setup-android@v3
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Rodar testes do nucleo
+        run: ./gradlew :core:test --no-daemon --console=plain
+
+      - name: Publicar relatorios
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: core-test-results
+          path: core/build/test-results/test
+          if-no-files-found: ignore

@@ -231,6 +231,58 @@ class RestTest {
         assertTrue("ts tem que sair em ms", Regex("\"ts\"\\s*:\\s*\\d{13}").containsMatchIn(texto))
     }
 
+    @Test
+    fun `POST task guarda criado_por e due_date do dialeto python`() {
+        val due = 1_796_865_063_000L
+        chamar(
+            "POST",
+            "/api/tasks",
+            """{"titulo":"com prazo","criado_por":"arch","due_date":$due}""",
+        )
+        val (_, texto) = chamar("GET", "/api/v1/tasks")
+        assertTrue("falta criado_por", texto.contains("\"criado_por\":\"arch\""))
+        assertTrue("falta due_date", texto.contains("\"due_date\":$due"))
+        // o app le ts em ms; due_date tambem e ms, nunca segundos
+        assertTrue("due_date tem que ser ms", Regex("\"due_date\"\\s*:\\s*\\d{13}").containsMatchIn(texto))
+    }
+
+    // ------------------------------------------------------------ versionamento
+
+    @Test
+    fun `api v1 e api enxergam o mesmo hub`() {
+        // Escrever pela rota antiga tem que aparecer na nova e vice-versa:
+        // as duas sao o mesmo Hub/Store, nao copias sincronizadas.
+        assertEquals(200, chamar("POST", "/api/chat", """{"texto":"pela v0"}""").first)
+        assertEquals(200, chamar("POST", "/api/v1/chat", """{"texto":"pela v1"}""").first)
+
+        val (c0, t0) = chamar("GET", "/api/chat")
+        val (c1, t1) = chamar("GET", "/api/v1/chat")
+        assertEquals(200, c0)
+        assertEquals(200, c1)
+        assertTrue("v0 nao viu a mensagem da v1", t0.contains("pela v1"))
+        assertTrue("v1 nao viu a mensagem da v0", t1.contains("pela v0"))
+    }
+
+    @Test
+    fun `api v1 tambem exige token`() {
+        assertEquals(401, chamar("GET", "/api/v1/tasks", bearer = null).first)
+        assertEquals(401, chamar("GET", "/api/v1/backup", bearer = "token-errado").first)
+        // e healthz continua publico
+        assertEquals(200, chamar("GET", "/healthz", bearer = null).first)
+    }
+
+    @Test
+    fun `backup em api v1 mantem o formato spook-backup 1`() {
+        chamar("POST", "/api/v1/chat", """{"texto":"da v1"}""")
+        chamar("POST", "/api/v1/tasks", """{"titulo":"task da v1"}""")
+        val (codigo, texto) = chamar("GET", "/api/v1/backup")
+        assertEquals(200, codigo)
+        val j = kotlinx.serialization.json.Json.parseToJsonElement(texto).jsonObject
+        assertEquals("spook-backup/1", (j["formato"] as JsonPrimitive).content)
+        assertEquals(1, (j["mensagens"] as JsonArray).size)
+        assertEquals(1, (j["tasks"] as JsonArray).size)
+    }
+
     // ------------------------------------------------------------- info/misc
 
     @Test

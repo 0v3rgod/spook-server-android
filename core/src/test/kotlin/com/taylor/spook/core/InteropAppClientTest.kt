@@ -11,6 +11,7 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicReference
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import org.json.JSONObject
 import org.junit.After
@@ -227,6 +228,61 @@ class InteropAppClientTest {
         // ts em milissegundos, como o app le (TelaHub.kt:655)
         assertTrue("ts deveria ser epoch em ms", t.getLong("ts") > 1_600_000_000_000L)
         assertNotNull("nao persistiu", store.task(t.getString("id")))
+        s.disconnect(); s.close()
+    }
+
+    @Test
+    fun `task_nova guarda due_date e criado_por do dialeto python`() {
+        val s = conectar()
+        val criada = AtomicReference<JSONObject>()
+        val latch = CountDownLatch(1)
+        s.on("task_nova") { args ->
+            criada.set(args?.firstOrNull() as? JSONObject); latch.countDown()
+        }
+        val due = 1_796_865_063_000L
+        s.emit(
+            "task_nova",
+            JSONObject().put("id", "t-prazo").put("titulo", "com prazo")
+                .put("criado_por", "arch").put("due_date", due),
+        )
+        assertTrue("task_nova nao chegou", latch.await(10, TimeUnit.SECONDS))
+        assertEquals("arch", criada.get().getString("criado_por"))
+        assertEquals(due, criada.get().getLong("due_date"))
+
+        val salva = store.task("t-prazo")
+        assertNotNull("task nao persistiu", salva)
+        assertEquals(due, salva!!.extra!!["due_date"]!!.jsonPrimitive.content.toLong())
+        s.disconnect(); s.close()
+    }
+
+    @Test
+    fun `task_due_date atualiza e limpa o vencimento`() {
+        store.inserirTask(
+            com.taylor.spook.core.model.Task(
+                id = "t-due",
+                texto = "vence",
+                criado = 1_700_000_000.0,
+                extra = buildJsonObject { put("due_date", 1_700_000_100_000L) },
+            )
+        )
+        val s = conectar()
+        val recebida = AtomicReference<JSONObject>()
+        val primeiro = CountDownLatch(1)
+        s.on("task_atualizada") { args ->
+            recebida.set(args?.firstOrNull() as? JSONObject); primeiro.countDown()
+        }
+        s.emit("task_due_date", JSONObject().put("id", "t-due").put("due_date", 1_800_000_000_000L))
+        assertTrue("task_atualizada nao chegou", primeiro.await(10, TimeUnit.SECONDS))
+        assertEquals(1_800_000_000_000L, recebida.get().getLong("due_date"))
+
+        // due_date=0 e o "remover vencimento" que o app manda
+        val segundo = CountDownLatch(1)
+        s.on("task_atualizada") { args ->
+            recebida.set(args?.firstOrNull() as? JSONObject); segundo.countDown()
+        }
+        s.emit("task_due_date", JSONObject().put("id", "t-due").put("due_date", 0))
+        assertTrue("limpeza do vencimento nao chegou", segundo.await(10, TimeUnit.SECONDS))
+        assertTrue("due_date deveria sumir", !recebida.get().has("due_date"))
         s.disconnect(); s.close()
     }
 

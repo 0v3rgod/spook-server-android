@@ -86,6 +86,15 @@ class Hub(
     @Volatile
     private var metricasArch: JsonObject? = null
 
+    /** Ultima metrica conhecida do proprio Hub (Redmi/Spook Server). */
+    @Volatile
+    private var metricasHub: JsonObject? = null
+
+    /** Atualiza as metricas do Hub (chamado pelo HubServer/app quando coleta metricas locais). */
+    fun atualizarMetricasHub(m: JsonObject) {
+        metricasHub = m
+    }
+
     @Volatile
     private var infoArch: JsonObject? = null
 
@@ -98,6 +107,9 @@ class Hub(
 
     /** Ultima info de sistema publicada pelo Arch, ou null. */
     fun infoArchConhecida(): JsonObject? = infoArch
+
+    /** Ultimas metricas conhecidas do proprio Hub (Redmi), ou null. */
+    fun metricasHubConhecidas(): JsonObject? = metricasHub
 
     /** O REST do HubServer valida por aqui em vez de duplicar o token. */
     fun tokenOk(t: String?): Boolean = !t.isNullOrBlank() && tokenValido(t)
@@ -167,6 +179,7 @@ class Hub(
             session.emit(packet.namespace, "celular_presenca", buildJsonObject { put("online", true) })
             metricasArch?.let { session.emit(packet.namespace, "metricas_notebook", it) }
             infoArch?.let { session.emit(packet.namespace, "info_sistema", it) }
+            metricasHub?.let { session.emit(packet.namespace, "metricas_hub", it) }
         }
     }
 
@@ -208,7 +221,9 @@ class Hub(
             // O ecosystem PentestLink nao fala uma lingua so, e cada lado
             // discorda do outro:
             //   app  (ConexaoChat.kt) emite task_nova / task_apagada
-            //   py   (servidor.py)   escuta task_criar / task_apagar
+            //   py   (servidor.py)   escuta task_nova / task_apagada; o nome
+            //                        antigo (task_criar / task_apagar) ainda
+            //                        e aceito para nao quebrar cliente velho.
             // Aceitamos os dois nomes e os dois campos (titulo/texto) em vez de
             // escolher um e quebrar metade dos clientes.
             "task_listar" -> listaTasks(session)
@@ -222,6 +237,10 @@ class Hub(
                     texto = titulo,
                     feito = o["feito"]?.let { (it as? JsonPrimitive)?.content?.toBoolean() } ?: false,
                     criado = agora(),
+                    extra = extraDeTask(
+                        origem = texto(o, "criado_por") ?: texto(o, "origem"),
+                        dueDate = numero(o, "due_date"),
+                    ),
                 )
                 store.inserirTask(t)
                 session.emit(ns, "task_nova", taskJson(t))
@@ -235,9 +254,32 @@ class Hub(
                 // lugar, e antes isso caia no vazio em silencio (return sem
                 // responder), deixando a UI parada.
                 val atual = store.task(id)
+                val due = numero(o, "due_date")
                 val novo = (atual ?: Task(id = id, texto = "", criado = agora())).copy(
                     texto = texto(o, "titulo") ?: texto(o, "texto") ?: atual?.texto.orEmpty(),
                     feito = o["feito"]?.let { (it as? JsonPrimitive)?.content?.toBoolean() } ?: atual?.feito ?: false,
+                    extra = atual?.extra.comTask(
+                        origem = texto(o, "criado_por"),
+                        dueDate = due,
+                        // due_date=0 e o "limpar vencimento" do app.
+                        limparDue = o.containsKey("due_date") && (due == null || due <= 0),
+                    ),
+                )
+                store.atualizarTask(novo)
+                session.emit(ns, "task_atualizada", taskJson(novo))
+                broadcast(ns, "task_atualizada", taskJson(novo), exceto = session)
+            }
+
+            "task_due_date" -> {
+                // O app (ConexaoChat.atualizarTaskDueDateApi) e o relay Python
+                // falam este evento separado. Sem ele o lembrete era salvo no
+                // celular mas nunca chegava ao hub.
+                val o = args as? JsonObject ?: return
+                val id = texto(o, "id") ?: return
+                val atual = store.task(id) ?: return
+                val due = numero(o, "due_date") ?: 0L
+                val novo = atual.copy(
+                    extra = atual.extra.comTask(null, due, limparDue = due <= 0),
                 )
                 store.atualizarTask(novo)
                 session.emit(ns, "task_atualizada", taskJson(novo))
@@ -267,6 +309,11 @@ class Hub(
                 // Extrai catalogo do Arch se vier junto
                 (m["catalogo"] as? JsonObject)?.let { atualizarCatalogoArch(it) }
                 broadcast(ns, "info_sistema", m, exceto = session)
+            }
+            "metricas_hub" -> {
+                val m = (args as? JsonObject) ?: return
+                metricasHub = m
+                broadcast(ns, "metricas_hub", m, exceto = session)
             }
             // O app pede a info de quem manda no notebook (Arch). Sem dado do Arch,
             // cai na info do proprio host (o hub no celular) em vez de mandar vazio.
@@ -545,6 +592,42 @@ class Hub(
     private fun texto(o: JsonObject?, chave: String): String? =
         (o?.get(chave) as? JsonPrimitive)?.content
 
+    /** Le um campo numerico do payload (o app manda ms como Long ou String). */
+    private fun numero(o: JsonObject?, chave: String): Long? =
+        (o?.get(chave) as? JsonPrimitive)?.content?.toLongOrNull()
+
+    /**
+     * Campos de task que o app le e o relay Python grava em `extra`:
+     * `criado_por` e `due_date` (ms). Devolve null quando nao ha nada,
+     * para nao gravar "{}" em toda task.
+     */
+    private fun extraDeTask(origem: String?, dueDate: Long?): JsonObject? {
+        val campos = mutableMapOf<String, JsonElement>()
+        if (!origem.isNullOrBlank()) campos["criado_por"] = JsonPrimitive(origem)
+        if (dueDate != null && dueDate > 0) campos["due_date"] = JsonPrimitive(dueDate)
+        return campos.takeIf { it.isNotEmpty() }?.let { JsonObject(it) }
+    }
+
+    /**
+     * Mescla os campos do dialeto Python em um `extra` existente.
+     * `limparDue` existe porque due_date=0 significa "remover vencimento"
+     * no app e no relay.
+     */
+    private fun JsonObject?.comTask(
+        origem: String?,
+        dueDate: Long?,
+        limparDue: Boolean,
+    ): JsonObject? {
+        val campos = this?.toMutableMap() ?: mutableMapOf()
+        if (!origem.isNullOrBlank()) campos["criado_por"] = JsonPrimitive(origem)
+        if (limparDue) {
+            campos.remove("due_date")
+        } else if (dueDate != null && dueDate > 0) {
+            campos["due_date"] = JsonPrimitive(dueDate)
+        }
+        return campos.takeIf { it.isNotEmpty() }?.let { JsonObject(it) }
+    }
+
     fun broadcast(namespace: String, event: String, data: JsonElement, exceto: Session? = null) {
         for (s in sessoes.toList()) {
             if (s === exceto) continue
@@ -589,6 +672,10 @@ class Hub(
         put("ts", (t.criado * 1000).toLong())
         put("criado", t.criado)
         t.extra?.let { put("extra", it) }
+        // Dialeto do relay Python: o app le esses dois NO TOPO
+        // (NotificacaoPcServico.taskDeJson) para exibir autor e vencimento.
+        t.extra?.get("criado_por")?.let { put("criado_por", it) }
+        t.extra?.get("due_date")?.let { put("due_date", it) }
     }
 
     fun relatorioJson(r: Relatorio) = buildJsonObject {

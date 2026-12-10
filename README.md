@@ -34,15 +34,25 @@ Os dois bancos tem **o mesmo schema** -- um arquivo do :core abre no app e vice 
 ## Compilar
 
 ```bash
-./gradlew :core:test          # 34 testes (protocolo + interoperabilidade real + REST)
+./gradlew :core:test          # 65 testes (protocolo + interoperabilidade real + REST + dialeto)
 ./gradlew :app:assembleDebug  # app/build/outputs/apk/debug/app-debug.apk
 ```
 
 | Suite | Testes | O que trava |
 |---|---|---|
-| `ProtocolTest` | 7 | framing Engine.IO v4 / Socket.IO v5 |
-| `InteropAppClientTest` | 10 | cliente com o **jar real do app** (`socket.io-client:2.1.0`) contra o Hub |
-| `RestTest` | 17 | REST nao pode virar um segundo banco: toda escrita passa pelo Store e e anunciada no socket |
+| `ProtocolTest` | 9 | framing Engine.IO v4 / Socket.IO v5 |
+| `InteropAppClientTest` | 13 | cliente com o **jar real do app** (`socket.io-client:2.1.0`) contra o Hub |
+| `RestTest` | 21 | REST nao pode virar um segundo banco: toda escrita passa pelo Store e e anunciada no socket; `/api` e `/api/v1` veem o mesmo Hub |
+| `DialetoTest` | 5 | fixtures JSON geradas pelo `hub_store.py` real sao lidas pelos parsers do app (e o JSON do Hub tambem) |
+| IA, memoria, relatorio | 17 | tool-calls, recuperacao de contexto e geracao do relatorio |
+
+O `DialetoTest` usa fixtures em `core/src/test/resources/dialeto/` geradas pelo
+script `tests/gerar_fixtures_dialeto.py` do repo `pentestlink-servidor`. Elas
+nao sao JSON escrito a mao: sao a saida real do `hub_store.py`. Se o dialeto
+mudar de proposito, regere as fixtures e rode o teste de novo.
+
+O CI (`.github/workflows/ci.yml`) roda `./gradlew :core:test` em cada push e
+pull request.
 
 ## Instalar
 
@@ -87,28 +97,35 @@ Do Arch, com o Tailscale do celular ligado:
 
 ```bash
 curl http://100.79.55.68:5000/healthz
-curl -H "Authorization: Bearer $TOKEN" http://100.79.55.68:5000/api/chat
-curl -H "Authorization: Bearer $TOKEN" -o backup.json http://100.79.55.68:5000/api/backup
+curl -H "Authorization: Bearer $TOKEN" http://100.79.55.68:5000/api/v1/chat
+curl -H "Authorization: Bearer $TOKEN" -o backup.json http://100.79.55.68:5000/api/v1/backup
 ```
 
 ## REST
 
+`/api/v1` e a rota canonica. `/api` continua funcionando como **alias** e serve
+exatamente as mesmas rotas, porque o overlay e scripts antigos nao podem parar
+de funcionar de um dia para o outro. As duas entram no mesmo `Hub`: escrever
+pela v1 aparece na hora em `/api` e no socket (e vice-versa).
+
 | Metodo | Rota | O que faz |
 |---|---|---|
 | GET | `/healthz` | vivo, sem token |
-| GET | `/api/chat` | lista as mensagens |
-| POST | `/api/chat` | envia (`{"texto": ...}`) e anuncia `chat_nova` |
-| DELETE | `/api/chat/{id}` | apaga e anuncia `chat_apagada` |
-| GET | `/api/tasks` | lista as tasks |
-| POST | `/api/tasks` | cria (`{"titulo": ...}` ou `{"texto": ...}`) e anuncia `task_nova` |
-| PATCH | `/api/tasks/{id}` | alterna `feito` (ou forca com `{"feito": false}`) |
-| DELETE | `/api/tasks/{id}` | apaga e anuncia `task_apagada` |
-| GET | `/api/relatorios` | lista relatorios |
-| GET | `/api/info` | info do aparelho + contagens |
-| GET | `/api/backup` | tudo em um JSON (`spook-backup/1`) |
+| GET | `/api/v1/chat` | lista as mensagens |
+| POST | `/api/v1/chat` | envia (`{"texto": ...}`) e anuncia `chat_nova` |
+| DELETE | `/api/v1/chat/{id}` | apaga e anuncia `chat_apagada` |
+| GET | `/api/v1/tasks` | lista as tasks |
+| POST | `/api/v1/tasks` | cria (`{"titulo": ...}` ou `{"texto": ...}`) e anuncia `task_nova` |
+| PATCH | `/api/v1/tasks/{id}` | alterna `feito` (ou forca com `{"feito": false}`) |
+| DELETE | `/api/v1/tasks/{id}` | apaga e anuncia `task_apagada` |
+| GET | `/api/v1/relatorios` | lista relatorios |
+| GET | `/api/v1/info` | info do aparelho + contagens |
+| GET | `/api/v1/backup` | tudo em um JSON (`spook-backup/1`) |
 
 O REST nao e um caminho paralelo: usa o mesmo `Store` e o mesmo `Hub.broadcast`,
 entao quem esta no socket ve na hora o que veio pelo `curl` (e vice versa).
+Toda rota de `/api` tambem responde em `/api/v1`; nao existe uma segunda copia
+do codigo para manter sincronizada.
 
 ## Backup sem Drive
 
@@ -124,15 +141,24 @@ adb -s e60ee42c pull /sdcard/Android/data/com.taylor.spook.server/files/backup/ 
 O app `PentestLink` e o servidor Python nao falam exatamente igual, entao o Hub
 aceita os dois e **manda os dois campos**:
 
-| Conceito | App (`PentestLink`) | Python | O Hub manda |
+| Conceito | App (`PentestLink`) | Python (`servidor.py`) | O Hub aceita/manda |
 |---|---|---|---|
-| criar task | `task_nova` `{titulo}` | `task_criar` `{titulo}` | `task_nova` com `titulo` **e** `texto` |
-| marcar | `task_atualizada` `{id, feito}` | -- | idem (faz upsert se nao existir) |
-| apagar | `task_apagada` | `task_apagar` | ambos aceitos |
-| hora | `ts` em **ms** | `criado` em segundos | `ts` ms **e** `iso` ISO-8601 UTC |
+| criar task | `task_nova` `{titulo, due_date}` | `task_nova` `{titulo, due_date}` | `task_nova` e o antigo `task_criar`; `titulo` **e** `texto` |
+| marcar | `task_atualizada` `{id, feito}` | `task_atualizada` `{id, feito}` | idem (faz upsert se nao existir) |
+| vencimento | `task_due_date` `{id, due_date}` | `task_due_date` `{id, due_date}` | idem; `due_date: 0` remove o campo |
+| autor | `criado_por` | `criado_por` | no topo **e** em `extra` |
+| apagar | `task_apagada` | `task_apagada` | `task_apagada` e o antigo `task_apagar` |
+| hora | `ts` em **ms** | `ts` em **ms** | `ts` ms **e** `iso` ISO-8601 UTC |
 
 `iso` sai como texto, nunca como numero: `put(Double)` escreveria `1.79E9` e
 quebraria `Instant.parse`/`OffsetDateTime.parse` de quem lê.
+
+`due_date` e `ts` sao sempre **milissegundos** (13 digitos). O app passa esse
+valor direto para o calendario/lembrete; segundos apareceriam em 1970.
+
+Do lado Python, `cd pentestlink-servidor && .venv/bin/python -m pytest -q tests`
+verifica o mesmo contrato a partir da saida real do `hub_store.py`. O CI roda
+esses testes e compila todos os modulos (`.github/workflows/ci.yml`).
 
 ## Estado
 

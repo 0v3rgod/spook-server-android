@@ -1,0 +1,11 @@
+{
+  "base": "scan-fixture",
+  "bytes": 13,
+  "documentos": [
+    "docx",
+    "pdf"
+  ],
+  "iso": "2026-12-10T01:11:04Z",
+  "modificado": "2026-12-10 01:11:04",
+  "nome": "scan-fixture"
+}

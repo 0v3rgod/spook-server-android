@@ -174,6 +174,9 @@ class Servidor(private val ctx: Context) {
 
                 prefs.edit().putInt("porta", efetiva).apply()
 
+                // Inicia coleta de metricas do proprio Hub (Redmi) a cada 5s
+                iniciarMetricasHub(ctx, h)
+
                 _estado.value = Estado(
                     rodando = true,
                     porta = efetiva,
@@ -433,6 +436,100 @@ class Servidor(private val ctx: Context) {
             java.time.Instant.ofEpochMilli((epochSegundos * 1000).toLong())
         )
 
+    /**
+     * Coleta metricas do Android (Redmi/Spook Server) e emite via hub.broadcast
+     * para o namespace padrao (evento "metricas_hub").
+     * RAM, CPU, temp, bateria, uptime, sessoes.
+     */
+    private fun iniciarMetricasHub(ctx: android.content.Context, hub: Hub) {
+        val executor = java.util.concurrent.Executors.newSingleThreadScheduledExecutor { r ->
+            java.lang.Thread(r, "spook-metricas-hub").apply { isDaemon = true }
+        }
+        executor.scheduleAtFixedRate({
+            try {
+                val am = ctx.getSystemService(android.content.Context.ACTIVITY_SERVICE) as android.app.ActivityManager
+                val memInfo = android.app.ActivityManager.MemoryInfo()
+                am.getMemoryInfo(memInfo)
+                val totalRamMb = (memInfo.totalMem / (1024L * 1024L)).toInt()
+                val availRamMb = (memInfo.availMem / (1024L * 1024L)).toInt()
+                val usadoRamMb = (totalRamMb - availRamMb).coerceAtLeast(0)
+                val ramPct = if (totalRamMb > 0) ((usadoRamMb.toFloat() / totalRamMb.toFloat()) * 100f).toInt().coerceIn(0, 100) else 0
+
+                val bm = ctx.getSystemService(android.content.Context.BATTERY_SERVICE) as android.os.BatteryManager
+                val nivelBat = bm.getIntProperty(android.os.BatteryManager.BATTERY_PROPERTY_CAPACITY)
+
+                val cpu = cpuUso()
+                val temp = tempCpu()
+                val uptime = android.os.SystemClock.elapsedRealtime()
+
+                val m = kotlinx.serialization.json.buildJsonObject {
+                    put("bateria", nivelBat)
+                    put("ram_percent", ramPct)
+                    put("ram_usado_mb", usadoRamMb)
+                    put("ram_total_mb", totalRamMb)
+                    put("swap_percent", 0)
+                    put("swap_usado_mb", 0)
+                    put("swap_total_mb", 0)
+                    put("cpu_percent", cpu)
+                    put("temp_cpu", temp)
+                    put("uptime_ms", uptime)
+                    put("sessoes", hub.sessoes.size)
+                }
+                hub.atualizarMetricasHub(m)
+                hub.broadcast("/", "metricas_hub", m)
+            } catch (e: Exception) {
+                android.util.Log.w("SPOOK", "metricas_hub: ${e.message}")
+            }
+        }, 0, 5, java.util.concurrent.TimeUnit.SECONDS)
+    }
+
+    private fun cpuUso(): Float {
+        try {
+            java.io.BufferedReader(java.io.FileReader("/proc/stat")).use { r ->
+                val primeira = r.readLine() ?: return 0f
+                val partes = primeira.split("\\s+".toRegex())
+                val user = partes.getOrNull(2)?.toLongOrNull() ?: 0L
+                val nice = partes.getOrNull(3)?.toLongOrNull() ?: 0L
+                val system = partes.getOrNull(4)?.toLongOrNull() ?: 0L
+                val idle = partes.getOrNull(5)?.toLongOrNull() ?: 0L
+                val total1 = user + nice + system + idle
+                val ativo1 = user + nice + system
+                Thread.sleep(250)
+                java.io.BufferedReader(java.io.FileReader("/proc/stat")).use { r2 ->
+                    val segunda = r2.readLine() ?: return 0f
+                    val p2 = segunda.split("\\s+".toRegex())
+                    val user2 = p2.getOrNull(2)?.toLongOrNull() ?: 0L
+                    val nice2 = p2.getOrNull(3)?.toLongOrNull() ?: 0L
+                    val sys2 = p2.getOrNull(4)?.toLongOrNull() ?: 0L
+                    val idle2 = p2.getOrNull(5)?.toLongOrNull() ?: 0L
+                    val total2 = user2 + nice2 + sys2 + idle2
+                    val ativo2 = user2 + nice2 + sys2
+                    val dTotal = (total2 - total1).coerceAtLeast(1)
+                    val dAtivo = (ativo2 - ativo1).coerceAtLeast(0)
+                    return (dAtivo.toFloat() / dTotal.toFloat() * 100f).coerceIn(0f, 100f)
+                }
+            }
+        } catch (_: Exception) {
+            return 0f
+        }
+    }
+
+    private fun tempCpu(): Float {
+        try {
+            val zonas = listOf("thermal_zone0", "thermal_zone1", "cpu_thermal", "soc_thermal")
+            for (z in zonas) {
+                try {
+                    java.io.BufferedReader(java.io.FileReader("/sys/class/thermal/$z/temp")).use { r ->
+                        val s = r.readLine()?.trim() ?: continue
+                        val v = s.toLongOrNull() ?: continue
+                        if (v > 0) return (v / 1000f).coerceAtLeast(0f)
+                    }
+                } catch (_: Exception) {}
+            }
+        } catch (_: Exception) {}
+        return 0f
+    }
+
     fun serializado(t: Task): JsonObject = hub?.taskJson(t) ?: buildJsonObject {
         // mesmo formato da taskJson do Hub: o app le "titulo" e "ts"
         put("id", t.id)
@@ -441,6 +538,9 @@ class Servidor(private val ctx: Context) {
         put("feito", t.feito)
         put("iso", isoTexto(t.criado))
         put("ts", (t.criado * 1000).toLong())
+        // dialeto do relay Python lido pelo app (NotificacaoPcServico)
+        t.extra?.get("criado_por")?.let { put("criado_por", it) }
+        t.extra?.get("due_date")?.let { put("due_date", it) }
     }
 
     companion object {

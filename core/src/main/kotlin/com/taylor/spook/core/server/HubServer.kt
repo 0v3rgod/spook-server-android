@@ -24,6 +24,7 @@ import io.ktor.server.response.respondText
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.server.response.header
+import io.ktor.server.routing.Route
 import io.ktor.server.routing.Routing
 import io.ktor.server.routing.delete
 import io.ktor.server.routing.get
@@ -138,27 +139,13 @@ class HubServer(
                 // paralelo, so outra porta de entrada. Por isso os dois lados
                 // enxergam a mudanca na hora (o app escuta chat_nova, o curl
                 // le em task_listar).
-                get("/api/chat") { call.listarChat(hub) }
-                post("/api/chat") { call.enviarChat(hub) }
-                delete("/api/chat/{id}") { call.apagarChat(hub, call.parameters["id"]) }
-                get("/api/tasks") { call.listarTasks(hub) }
-                post("/api/tasks") { call.criarTask(hub) }
-                patch("/api/tasks/{id}") { call.marcarTask(hub, call.parameters["id"]) }
-                delete("/api/tasks/{id}") { call.apagarTask(hub, call.parameters["id"]) }
-                get("/api/relatorios") { call.listarRelatorios(hub) }
-                post("/api/relatorios") { call.registrarRelatorio(hub) }
-                delete("/api/relatorios") { call.apagarRelatorios(hub) }
-                // Le o arquivo do relatorio. O app pede a base sem extensao
-                // (o nome no Drive era sem .pdf/.docx), por isso o fallback
-                // tenta as extensoes conhecidas.
-                get("/api/relatorios/{nome}") { call.baixarRelatorio(hub, call.parameters["nome"].orEmpty()) }
-                // ---- media (espelho do que o relay Oracle servia) ----
-                // POST multipart: recebe o arquivo do Termux/app, grava na
-                // pasta de midia do hub e cria a mensagem de chat. Com
-                // pasta=relatorios o arquivo entra na lista de relatorios.
-                post("/api/upload") { call.upload(hub) }
-                get("/api/media") { call.listarMedia(hub) }
-                get("/api/media/{nome}") { call.baixarMedia(hub, call.parameters["nome"].orEmpty()) }
+                //
+                // /api/v1 e a versao canonica. /api continua como alias: o
+                // overlay, o curl e os apps antigos nao podem quebrar de um
+                // dia para o outro. As duas rotas usam o MESMO Hub, entao
+                // escrever por uma aparece na outra imediatamente.
+                route("/api") { rotasApi(hub) }
+                route("/api/v1") { rotasApi(hub) }
 
                 // ---- rotas compativeis com o relay Oracle (sem /api) ----
                 // O app PentestLink, o overlay e o fallback do Termux falam os
@@ -169,25 +156,6 @@ class HubServer(
                 get("/relatorios") { call.listarRelatorios(hub) }
                 delete("/relatorios") { call.apagarRelatorios(hub) }
                 get("/relatorios/{nome}") { call.baixarRelatorio(hub, call.parameters["nome"].orEmpty()) }
-                // respond(JsonObject) sem ContentNegotiation responde 406: nao ha
-                // conversor instalado. Serializamos na mao.
-                // Backup sem Drive: tudo que o hub tem, em um JSON. E o
-                // caminho de "guardar no celular" -- nao depende de Google,
-                // de notebook, nem de rclone.
-                get("/api/backup") { call.backup(hub) }
-                // /api/info tambem exige token: devolve IPs, bateria, memoria e
-                // consumo do aparelho. So o /healthz e publico.
-                get("/api/info") {
-                    // /api/info tambem exige token: devolve IPs, bateria,
-                    // memoria e consumo. So o /healthz e publico.
-                    if (!call.autorizado(hub)) return@get
-                    call.respondText(hub.resumoSistema().toString(), ContentType.Application.Json)
-                }
-                // Login por senha do painel web: devolve token de pareamento.
-                // So funciona se houver senha configurada no Android.
-                post("/api/auth/login") { call.loginSenhaWeb(hub) }
-                // Definir/alterar senha do painel web: exige token de pareamento.
-                post("/api/auth/senha") { call.definirSenhaWeb(hub) }
             }
         }.also { it.start(wait = false) }
         heartbeat.scheduleAtFixedRate(::bater, pingIntervalMs, pingIntervalMs, TimeUnit.MILLISECONDS)
@@ -413,7 +381,57 @@ EngineIoType.PING -> {
 // anunciada no socket, entao app e curl nunca veem estados diferentes.
 // ============================================================================
 
-    private fun ApplicationCall.bearer(): String? =
+/**
+ * Corpo do REST, montado uma vez e pendurado em /api e /api/v1.
+ *
+ * Manter uma funcao so evita o pior cenario de versionamento: /api/v1 ganhar
+ * uma rota nova e /api ficar para tras (ou vice-versa), fazendo o cliente
+ * antigo e o novo verem recursos diferentes no mesmo servidor.
+ */
+private fun Route.rotasApi(hub: Hub) {
+    get("/chat") { call.listarChat(hub) }
+    post("/chat") { call.enviarChat(hub) }
+    delete("/chat/{id}") { call.apagarChat(hub, call.parameters["id"]) }
+    get("/tasks") { call.listarTasks(hub) }
+    post("/tasks") { call.criarTask(hub) }
+    patch("/tasks/{id}") { call.marcarTask(hub, call.parameters["id"]) }
+    delete("/tasks/{id}") { call.apagarTask(hub, call.parameters["id"]) }
+    get("/relatorios") { call.listarRelatorios(hub) }
+    post("/relatorios") { call.registrarRelatorio(hub) }
+    delete("/relatorios") { call.apagarRelatorios(hub) }
+    // Le o arquivo do relatorio. O app pede a base sem extensao
+    // (o nome no Drive era sem .pdf/.docx), por isso o fallback
+    // tenta as extensoes conhecidas.
+    get("/relatorios/{nome}") { call.baixarRelatorio(hub, call.parameters["nome"].orEmpty()) }
+    // ---- media (espelho do que o relay Oracle servia) ----
+    // POST multipart: recebe o arquivo do Termux/app, grava na
+    // pasta de midia do hub e cria a mensagem de chat. Com
+    // pasta=relatorios o arquivo entra na lista de relatorios.
+    post("/upload") { call.upload(hub) }
+    get("/media") { call.listarMedia(hub) }
+    get("/media/{nome}") { call.baixarMedia(hub, call.parameters["nome"].orEmpty()) }
+    // respond(JsonObject) sem ContentNegotiation responde 406: nao ha
+    // conversor instalado. Serializamos na mao.
+    // Backup sem Drive: tudo que o hub tem, em um JSON. E o
+    // caminho de "guardar no celular" -- nao depende de Google,
+    // de notebook, nem de rclone.
+    get("/backup") { call.backup(hub) }
+    // /api/info tambem exige token: devolve IPs, bateria, memoria e
+    // consumo do aparelho. So o /healthz e publico.
+    get("/info") {
+        // /api/info tambem exige token: devolve IPs, bateria,
+        // memoria e consumo. So o /healthz e publico.
+        if (!call.autorizado(hub)) return@get
+        call.respondText(hub.resumoSistema().toString(), ContentType.Application.Json)
+    }
+    // Login por senha do painel web: devolve token de pareamento.
+    // So funciona se houver senha configurada no Android.
+    post("/auth/login") { call.loginSenhaWeb(hub) }
+    // Definir/alterar senha do painel web: exige token de pareamento.
+    post("/auth/senha") { call.definirSenhaWeb(hub) }
+}
+
+private fun ApplicationCall.bearer(): String? =
         request.headers["Authorization"]?.removePrefix("Bearer ")?.trim()
 
 private fun String.jsonQ(): String = buildString {
@@ -507,11 +525,18 @@ private suspend fun ApplicationCall.criarTask(hub: Hub) {
     val o = corpo() ?: return erro(400, "corpo invalido")
     // "titulo" e o dialeto do app (TelaHub.kt), "texto" o do servidor Python.
     val titulo = campo(o, "titulo", "texto") ?: return erro(400, "campo titulo obrigatorio")
+    val due = (o["due_date"] as? JsonPrimitive)?.content?.toLongOrNull()
+    val extra = buildJsonObject {
+        (o["criado_por"] as? JsonPrimitive)?.content?.takeIf { it.isNotBlank() }
+            ?.let { put("criado_por", it) }
+        if (due != null && due > 0) put("due_date", due)
+    }.takeIf { it.isNotEmpty() }
     val t = Task(
         id = campo(o, "id") ?: UUID.randomUUID().toString(),
         texto = titulo,
         feito = (o["feito"] as? JsonPrimitive)?.content?.toBoolean() ?: false,
         criado = System.currentTimeMillis() / 1000.0,
+        extra = extra,
     )
     hub.store.inserirTask(t)
     hub.broadcast("/", "task_nova", hub.taskJson(t))
