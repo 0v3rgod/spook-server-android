@@ -52,19 +52,21 @@ object Ajustes {
 
     // -------------------------------------------------------------------- IA
     //
-    // Chave e modelo do Groq para o namespace /ia. Guardados aqui (e nao no
-    // codigo) porque a chave muda: se vazar no binario, todo APK distributions
-    // passa a expor. Vazio = IA responde "nao configurada", sem derrubar o hub.
+    // Chave e modelo da IA para o namespace /ia. O endpoint e o Ollama do
+    // Umbrel (defaults em Ia.kt); a chave e dummy, ignorada pelo Ollama local.
 
     private const val K_IA_CHAVE = "ia_chave"
     private const val K_IA_MODELO = "ia_modelo"
-    const val MODELO_IA_PADRAO = "openai/gpt-oss-20b"
+    const val MODELO_IA_PADRAO = "qwen2.5:1.5b"
 
     fun chaveIa(ctx: Context): String = prefs(ctx).getString(K_IA_CHAVE, "") ?: ""
 
-    fun modeloIa(ctx: Context): String =
-        prefs(ctx).getString(K_IA_MODELO, MODELO_IA_PADRAO)
-            ?.takeIf { it.isNotBlank() } ?: MODELO_IA_PADRAO
+    fun modeloIa(ctx: Context): String {
+        val salvo = prefs(ctx).getString(K_IA_MODELO, null)
+        // Migracao: installs antigas gravaram o default do Groq (gpt-oss),
+        // modelo que nao existe no Ollama do Umbrel.
+        return if (salvo.isNullOrBlank() || salvo == "openai/gpt-oss-20b") MODELO_IA_PADRAO else salvo
+    }
 
     fun salvarIa(ctx: Context, chave: String, modelo: String) {
         prefs(ctx).edit()

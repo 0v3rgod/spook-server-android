@@ -62,12 +62,12 @@ class Servidor(private val ctx: Context) {
     private val prefs get() = ctx.getSharedPreferences("spook", Context.MODE_PRIVATE)
 
     /**
-     * Chave/modelo da IA para o namespace /ia. Ficam nas prefs do hub (a tela
-     * de Ajustes grava); se ainda nao houver nada, a IA responde "nao
-     * configurada" em vez de derrubar o socket.
+     * Chave/modelo da IA para o namespace /ia. O endpoint e o Ollama do Umbrel
+     * (defaults em Ia); a chave e dummy ("ollama") porque o Ollama local nao
+     * valida credencial -- sem isso, prefs vazias virariam "nao configurada".
      */
-    private val chaveGroq: String get() = Ajustes.chaveIa(ctx)
-    private val modeloGroq: String get() = Ajustes.modeloIa(ctx)
+    private val chaveIa: String get() = Ajustes.chaveIa(ctx).ifBlank { "ollama" }
+    private val modeloIa: String get() = Ajustes.modeloIa(ctx)
 
     /**
      * Token de pareamento: 32 hex, gerado uma vez e guardado em SharedPreferences
@@ -158,7 +158,7 @@ class Servidor(private val ctx: Context) {
                     infoSistema = { infoSistema() },
                     verificarSenha = { senha -> if (verificarSenha(senha)) token else null },
                     definirSenha = { senha -> definirSenha(senha) },
-                    ia = Ia(chaveGroq, modeloGroq),
+                    ia = Ia(chaveIa, modeloIa),
                     memoria = MemoriaIa(File(ctx.filesDir, "memoria_ia"), Json { ignoreUnknownKeys = true }),
                 )
                 hub = h

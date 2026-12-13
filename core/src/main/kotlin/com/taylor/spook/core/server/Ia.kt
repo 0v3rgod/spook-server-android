@@ -16,19 +16,21 @@ import java.net.HttpURLConnection
 import java.net.URL
 
 /**
- * Cliente da IA (Groq, API compativel com OpenAI).
+ * Cliente da IA (Ollama no Umbrel, API compativel com OpenAI).
  *
  * Roda dentro do processo do hub, no celular, e por isso e HTTP simples com
  * HttpURLConnection: nao vale levar o cliente de OkHttp (que so existe no
  * app Android) para o core, que tambem roda nos testes em JVM.
  *
- * A chave vem do construtor; se vier vazia, a IA responde "nao configurada"
- * em vez de derrubar a conexao.
+ * A chave vem do construtor e e ignorada pelo Ollama local (entra so como
+ * Bearer dummy); se vier vazia, a IA responde "nao configurada" em vez de
+ * derrubar a conexao.
  */
 class Ia(
     private val apiKey: String,
-    private val modelo: String = "openai/gpt-oss-20b",
-    private val url: String = "https://api.groq.com/openai/v1/chat/completions",
+    private val modelo: String = MODELO_PADRAO,
+    private val url: String = URL_LAN_PADRAO,
+    private val urlReserva: String? = URL_TAILSCALE_PADRAO,
 ) {
     private val json = Json { ignoreUnknownKeys = true; isLenient = true }
 
@@ -152,10 +154,27 @@ class Ia(
     }
 
     private fun postar(corpo: String): String {
-        val con = URL(url).openConnection() as HttpURLConnection
+        return try {
+            postarUma(url, corpo)
+        } catch (e: Exception) {
+            // Hub fora da LAN (ex.: longe de casa): tenta o mesmo Ollama via
+            // Tailscale. Se a reserva tambem falhar, vale o erro da primaria.
+            val reserva = urlReserva ?: throw e
+            try {
+                postarUma(reserva, corpo)
+            } catch (_: Exception) {
+                throw e
+            }
+        }
+    }
+
+    private fun postarUma(destino: String, corpo: String): String {
+        val con = URL(destino).openConnection() as HttpURLConnection
         con.requestMethod = "POST"
         con.connectTimeout = 30_000
-        con.readTimeout = 120_000
+        // 300s: o modelo leve no Umbrel (i3, HDD) leva ~50s no cold start e
+        // gera devagar; 120s estourava em prompt longo mesmo "quente".
+        con.readTimeout = 300_000
         con.doOutput = true
         con.setRequestProperty("Authorization", "Bearer $apiKey")
         con.setRequestProperty("Content-Type", "application/json")
@@ -164,7 +183,7 @@ class Ia(
         val fluxo = if (codigo in 200..299) con.inputStream else con.errorStream
         val texto = fluxo?.bufferedReader()?.use { it.readText() }.orEmpty()
         con.disconnect()
-        if (codigo !in 200..299) throw IllegalStateException("Groq HTTP $codigo: ${texto.take(4000)}")
+        if (codigo !in 200..299) throw IllegalStateException("IA HTTP $codigo: ${texto.take(4000)}")
         return texto
     }
 
@@ -184,6 +203,15 @@ class Ia(
     }
 
     companion object {
+        /** Ollama do Umbrel pela LAN (hub em casa). */
+        const val URL_LAN_PADRAO = "http://192.168.0.108:11434/v1/chat/completions"
+
+        /** Mesmo Ollama via Tailscale (hub fora de casa, Tailscale ligado no celular). */
+        const val URL_TAILSCALE_PADRAO = "http://100.71.233.76:11434/v1/chat/completions"
+
+        /** Modelo local leve instalado no Umbrel. */
+        const val MODELO_PADRAO = "qwen2.5:1.5b"
+
         val IaNaoConfigurada = IllegalStateException("IA nao configurada (sem chave).")
 
         /** Instrucao de sistema: o PT-BR do Taylor, curto e direto. */
