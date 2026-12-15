@@ -20,6 +20,9 @@ jobs:
       # O runner do GitHub ja traz o SDK; a action garante cmdline-tools e
       # licencas para o AGP baixar a plataforma que faltar.
       - uses: android-actions/setup-android@v3
+        with:
+          # o pacote "tools" saiu do repositorio do SDK e quebra a action
+          packages: platform-tools
 
       - uses: gradle/actions/setup-gradle@v4
 
