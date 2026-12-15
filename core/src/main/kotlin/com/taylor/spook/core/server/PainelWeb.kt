@@ -86,7 +86,20 @@ internal object PainelWeb {
             async function entrarToken() { sessionStorage.setItem('spook-token', $('token').value.trim()); try { await entrar(); } catch(e) { $('erro').textContent=e.message; sessionStorage.removeItem('spook-token'); } }
             async function entrar() { try { await atualizar(); $('login').style.display='none'; $('app').style.display='block'; timer=setInterval(atualizar,5000); } catch(e) { $('erro').textContent=e.message; sessionStorage.removeItem('spook-token'); } }
             function sair() { sessionStorage.removeItem('spook-token'); clearInterval(timer); location.reload(); }
-            async function atualizar() { try { const [info,c,t]=await Promise.all([api('/api/info'),api('/api/chat'),api('/api/tasks')]); $('online').textContent='\u25cf ONLINE'; $('metricas').innerHTML=[['HOST',info.host],['REDE',info.rede],['BATERIA',(info.bateria_pct??'?')+'%'],['UPTIME',(info.uptime_s??0)+'s'],['SESSOES',info.sessoes],['ARMAZENAMENTO',(info.mensagens??0)+' msg \u00b7 '+(info.tasks??0)+' tasks']].map(x=>'\u0060<section class="card"><h2>' + x[0] + '</h2><div class="value">' + esc(x[1]) + '</div></section>\u0060').join('\u0027'); $('chat').innerHTML=c.mensagens.map(m=>'\u0060<li><span>' + esc(m.texto) + '</span><small class="muted">' + esc(m.autor||'') + '</small></li>\u0060').join('\u0027')||\u0027<li class="muted">sem mensagens</li>\u0027; $('tasks').innerHTML=t.tasks.map(x=>'\u0060<li class="task ' + (x.feito?'done':'') + '" onclick="alternar(\u0027' + esc(x.id) + '\u0027)"><span>' + (x.feito?'\u2713':'\u25cb') + ' ' + esc(x.titulo) + '</span></li>\u0060').join('\u0027')||\u0027<li class="muted">sem tasks</li>\u0027; } catch(e) { $('online').textContent='\u25cf '+e.message.toUpperCase(); $('online').style.color='#ff3b3b'; throw e; } }
+            async function atualizar() {
+              try {
+                const [info,c,t]=await Promise.all([api('/api/info'),api('/api/chat'),api('/api/tasks')]);
+                $('online').textContent='\u25cf ONLINE';
+                $('metricas').innerHTML=[['HOST',info.host],['REDE',info.rede],['BATERIA',(info.bateria_pct??'?')+'%'],['UPTIME',(info.uptime_s??0)+'s'],['SESSOES',info.sessoes],['ARMAZENAMENTO',(info.mensagens??0)+' msg \u00b7 '+(info.tasks??0)+' tasks']]
+                  .map(x=>`<section class="card"><h2>` + x[0] + `</h2><div class="value">` + esc(x[1]) + `</div></section>`).join('');
+                $('chat').innerHTML=c.mensagens.map(m=>`<li><span>` + esc(m.texto) + `</span><small class="muted">` + esc(m.autor||'') + `</small></li>`).join('')||'<li class="muted">sem mensagens</li>';
+                $('tasks').innerHTML=t.tasks.map(x=>`<li class="task ` + (x.feito?'done':'') + `" onclick="alternar('` + esc(x.id) + `')"><span>` + (x.feito?'\u2713':'\u25cb') + ' ' + esc(x.titulo) + `</span></li>`).join('')||'<li class="muted">sem tasks</li>';
+              } catch(e) {
+                $('online').textContent='\u25cf '+e.message.toUpperCase();
+                $('online').style.color='#ff3b3b';
+                throw e;
+              }
+            }
             async function enviar(e) { e.preventDefault(); const el=$('mensagem'); if(!el.value.trim())return; await api('/api/chat',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({texto:el.value})}); el.value=''; atualizar(); }
             async function criarTask(e) { e.preventDefault(); const el=$('task'); if(!el.value.trim())return; await api('/api/tasks',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({titulo:el.value})}); el.value=''; atualizar(); }
             async function alternar(id) { await api('/api/tasks/'+encodeURIComponent(id),{method:'PATCH'}); atualizar(); }

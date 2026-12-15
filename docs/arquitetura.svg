@@ -1,0 +1,103 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1500" height="980" viewBox="0 0 1500 980" font-family="DejaVu Sans, Inter, sans-serif">
+  <defs>
+    <marker id="arrow-cyan" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 0 L 10 5 L 0 10 z" fill="#22d3ee"/>
+    </marker>
+    <marker id="arrow-pink" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 0 L 10 5 L 0 10 z" fill="#ff4d9a"/>
+    </marker>
+    <marker id="arrow-green" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 0 L 10 5 L 0 10 z" fill="#22c55e"/>
+    </marker>
+    <marker id="arrow-amber" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 0 L 10 5 L 0 10 z" fill="#f59e0b"/>
+    </marker>
+  </defs>
+
+  <rect width="1500" height="980" fill="#0a0e14"/>
+  <text x="48" y="62" fill="#f8fafc" font-size="34" font-weight="700">SPOOK SERVER — o celular é o hub</text>
+  <text x="48" y="94" fill="#94a3b8" font-size="16">SQLite local · clientes Socket.IO/REST · nenhum Drive ou notebook no caminho dos dados</text>
+
+  <rect x="26" y="126" width="1448" height="706" rx="28" fill="none" stroke="#1e40af" stroke-width="1.5" stroke-dasharray="8 7"/>
+  <text x="52" y="156" fill="#60a5fa" font-size="13" letter-spacing="2">WI-FI CONFIÁVEL / TAILSCALE · HTTP + SOCKET.IO</text>
+
+  <!-- Clientes -->
+  <rect x="54" y="190" width="336" height="170" rx="16" fill="#0f1720" stroke="#164e63" stroke-width="1.5"/>
+  <rect x="54" y="190" width="6" height="170" rx="3" fill="#22d3ee"/>
+  <text x="82" y="230" fill="#f8fafc" font-size="21" font-weight="700">SPOOK Android</text>
+  <text x="82" y="254" fill="#94a3b8" font-size="13">PentestLink · cliente</text>
+  <text x="82" y="294" fill="#cbd5e1" font-size="14">chat · tasks · IA · relatórios</text>
+  <text x="82" y="322" fill="#cbd5e1" font-size="14">notificações · métricas</text>
+
+  <rect x="54" y="408" width="336" height="190" rx="16" fill="#0f1720" stroke="#78350f" stroke-width="1.5"/>
+  <rect x="54" y="408" width="6" height="190" rx="3" fill="#f59e0b"/>
+  <text x="82" y="448" fill="#f8fafc" font-size="21" font-weight="700">Arch Linux</text>
+  <text x="82" y="472" fill="#94a3b8" font-size="13">overlay + bridge · cliente</text>
+  <text x="82" y="512" fill="#cbd5e1" font-size="14">publica métricas e informações</text>
+  <text x="82" y="540" fill="#cbd5e1" font-size="14">executa scans/comandos da IA</text>
+  <text x="82" y="568" fill="#64748b" font-size="12">allowlist e confirmação ficam no Arch</text>
+
+  <rect x="54" y="654" width="336" height="132" rx="16" fill="#0f1720" stroke="#831843" stroke-width="1.5"/>
+  <rect x="54" y="654" width="6" height="132" rx="3" fill="#ff4d9a"/>
+  <text x="82" y="694" fill="#f8fafc" font-size="21" font-weight="700">Navegador / Oracle</text>
+  <text x="82" y="718" fill="#94a3b8" font-size="13">painel web ou outro cliente</text>
+  <text x="82" y="756" fill="#cbd5e1" font-size="14">Bearer token · auth={token}</text>
+
+  <!-- Telefone que hospeda o hub -->
+  <rect x="488" y="174" width="528" height="624" rx="30" fill="#0b1016" stroke="#ff4d9a" stroke-width="2"/>
+  <text x="752" y="216" fill="#f8fafc" font-size="23" font-weight="700" text-anchor="middle">ANDROID · FONTE DA VERDADE</text>
+  <text x="752" y="240" fill="#94a3b8" font-size="13" text-anchor="middle">app + core no mesmo processo</text>
+
+  <rect x="518" y="268" width="468" height="126" rx="14" fill="#111827" stroke="#164e63"/>
+  <text x="544" y="306" fill="#22d3ee" font-size="18" font-weight="700">:app · casco Android</text>
+  <text x="544" y="336" fill="#cbd5e1" font-size="14">Compose · foreground service · boot</text>
+  <text x="544" y="364" fill="#cbd5e1" font-size="14">AndroidStore · backup app-specific</text>
+
+  <rect x="518" y="420" width="468" height="208" rx="14" fill="#111827" stroke="#831843"/>
+  <text x="544" y="458" fill="#ff4d9a" font-size="18" font-weight="700">:core · Kotlin/JVM puro</text>
+  <text x="544" y="492" fill="#cbd5e1" font-size="14">HubServer (Ktor) · porta 5000</text>
+  <text x="544" y="520" fill="#cbd5e1" font-size="14">Engine.IO v4 + Socket.IO v5</text>
+  <text x="544" y="548" fill="#cbd5e1" font-size="14">Hub · eventos · IA + memória local</text>
+  <text x="544" y="576" fill="#cbd5e1" font-size="14">REST /api/v1 · alias /api</text>
+  <text x="544" y="604" fill="#64748b" font-size="12">o mesmo jar roda nos testes de interoperabilidade</text>
+
+  <rect x="518" y="654" width="468" height="112" rx="14" fill="#111827" stroke="#14532d"/>
+  <text x="544" y="694" fill="#22c55e" font-size="18" font-weight="700">SQLite · Store único</text>
+  <text x="544" y="724" fill="#cbd5e1" font-size="14">chat · tasks · relatórios · mídia</text>
+  <text x="544" y="750" fill="#64748b" font-size="12">UI, REST e Socket compartilham o mesmo Hub</text>
+
+  <!-- Serviços externos opcionais -->
+  <rect x="1110" y="190" width="336" height="188" rx="16" fill="#0f1720" stroke="#14532d" stroke-width="1.5"/>
+  <rect x="1110" y="190" width="6" height="188" rx="3" fill="#22c55e"/>
+  <text x="1138" y="230" fill="#f8fafc" font-size="21" font-weight="700">Ollama no Umbrel</text>
+  <text x="1138" y="254" fill="#94a3b8" font-size="13">opcional · API compatível OpenAI</text>
+  <text x="1138" y="294" fill="#cbd5e1" font-size="14">perguntas + contexto da IA</text>
+  <text x="1138" y="322" fill="#cbd5e1" font-size="14">LAN → Tailscale (fallback)</text>
+  <text x="1138" y="350" fill="#64748b" font-size="12">não guarda o banco do hub</text>
+
+  <rect x="1110" y="622" width="336" height="164" rx="16" fill="#0f1720" stroke="#164e63" stroke-width="1.5"/>
+  <rect x="1110" y="622" width="6" height="164" rx="3" fill="#22d3ee"/>
+  <text x="1138" y="662" fill="#f8fafc" font-size="21" font-weight="700">Backup JSON</text>
+  <text x="1138" y="686" fill="#94a3b8" font-size="13">manual ou GET /api/v1/backup</text>
+  <text x="1138" y="726" fill="#cbd5e1" font-size="14">somente sob demanda</text>
+  <text x="1138" y="754" fill="#64748b" font-size="12">sem sincronização automática para cloud</text>
+
+  <!-- Ligações -->
+  <line x1="390" y1="276" x2="488" y2="276" stroke="#22d3ee" stroke-width="2" marker-start="url(#arrow-cyan)" marker-end="url(#arrow-cyan)"/>
+  <text x="439" y="260" fill="#7dd3fc" font-size="11" text-anchor="middle">Socket + REST</text>
+
+  <line x1="390" y1="502" x2="488" y2="502" stroke="#f59e0b" stroke-width="2" marker-start="url(#arrow-amber)" marker-end="url(#arrow-amber)"/>
+  <text x="439" y="486" fill="#fbbf24" font-size="11" text-anchor="middle">eventos / tools</text>
+
+  <line x1="390" y1="720" x2="488" y2="720" stroke="#ff4d9a" stroke-width="2" marker-start="url(#arrow-pink)" marker-end="url(#arrow-pink)"/>
+  <text x="439" y="704" fill="#f9a8d4" font-size="11" text-anchor="middle">HTTP + Bearer</text>
+
+  <line x1="986" y1="320" x2="1110" y2="284" stroke="#22c55e" stroke-width="2" marker-start="url(#arrow-green)" marker-end="url(#arrow-green)"/>
+  <text x="1050" y="282" fill="#86efac" font-size="11" text-anchor="middle">prompt / resposta</text>
+
+  <line x1="986" y1="704" x2="1110" y2="704" stroke="#22d3ee" stroke-width="2" marker-end="url(#arrow-cyan)"/>
+  <text x="1048" y="688" fill="#7dd3fc" font-size="11" text-anchor="middle">exporta</text>
+
+  <rect x="48" y="872" width="1404" height="62" rx="14" fill="#0f1720" stroke="#1e2a35"/>
+  <text x="750" y="910" fill="#cbd5e1" font-size="15" text-anchor="middle">Uma fonte de verdade: o SQLite do telefone. Arch, PentestLink e navegador são clientes — não mestres.</text>
+</svg>
